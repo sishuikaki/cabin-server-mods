@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.cabin.pvp.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "ServerPlayerPvpMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
