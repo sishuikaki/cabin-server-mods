@@ -3,6 +3,7 @@ package dev.cabin.tunnel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -20,7 +21,7 @@ public class CabinTunnelMod {
 
     public CabinTunnelMod() {
         MinecraftForge.EVENT_BUS.register(this);
-        LOGGER.info("CABIN Persistent Tunnel Miner loaded (default: Shift+Pickaxe 3x3x3 straight tunnel)");
+        LOGGER.info("CABIN Persistent Tunnel Miner v1.1.0 loaded (default: Shift+Pickaxe auto pitch 3x3x3)");
     }
 
     @SubscribeEvent
@@ -36,8 +37,13 @@ public class CabinTunnelMod {
     @SubscribeEvent
     public void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
         if (event.getEntity() instanceof ServerPlayer player && event.getFace() != null) {
-            TunnelEngine.recordFace(player.m_20148_(), event.getFace());
+            TunnelEngine.onLeftClick(player, event.getFace());
         }
+    }
+
+    @SubscribeEvent
+    public void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        TunnelEngine.onPlayerTick(event);
     }
 
     @SubscribeEvent(priority = EventPriority.LOW)

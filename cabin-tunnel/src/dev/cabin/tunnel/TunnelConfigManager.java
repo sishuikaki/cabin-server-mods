@@ -34,7 +34,7 @@ public final class TunnelConfigManager {
 
     public static final class PlayerConfig {
         public boolean enabled = true;
-        public String mode = "straight";
+        public String mode = "auto";
         public String trigger = "shift";
         public int width = 3;
         public int height = 3;
@@ -52,8 +52,8 @@ public final class TunnelConfigManager {
         }
 
         public void sanitize() {
-            if (!"straight".equals(mode) && !"down".equals(mode) && !"up".equals(mode)) {
-                mode = "straight";
+            if (!"auto".equals(mode) && !"straight".equals(mode) && !"down".equals(mode) && !"up".equals(mode)) {
+                mode = "auto";
             }
             if (!"shift".equals(trigger) && !"noshift".equals(trigger) && !"always".equals(trigger)) {
                 trigger = "shift";
@@ -65,9 +65,10 @@ public final class TunnelConfigManager {
 
         public String modeLabel() {
             return switch (mode) {
+                case "straight" -> "直隧道/竖井 (straight)";
                 case "down" -> "向下斜梯 (down)";
                 case "up" -> "向上斜梯 (up)";
-                default -> "直隧道/竖井 (straight)";
+                default -> "视角自动 (auto)";
             };
         }
 
@@ -88,7 +89,7 @@ public final class TunnelConfigManager {
         Path dataDir = server.m_129843_(LevelResource.f_78182_).resolve("data");
         storagePath = dataDir.resolve("cabin_tunnel_config.json");
         if (!Files.exists(storagePath)) {
-            LOGGER.info("No existing cabin_tunnel_config.json found; using defaults (enabled=true, shift, straight 3x3x3).");
+            LOGGER.info("No existing cabin_tunnel_config.json found; using defaults (enabled=true, shift, auto 3x3x3).");
             return;
         }
         try {

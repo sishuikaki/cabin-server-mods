@@ -21,6 +21,7 @@ public final class TunnelCommand {
                 .then(Commands.m_82127_("reset").executes(ctx -> resetConfig(ctx.getSource())))
                 .then(
                     Commands.m_82127_("mode")
+                        .then(Commands.m_82127_("auto").executes(ctx -> setMode(ctx.getSource(), "auto")))
                         .then(Commands.m_82127_("straight").executes(ctx -> setMode(ctx.getSource(), "straight")))
                         .then(Commands.m_82127_("down").executes(ctx -> setMode(ctx.getSource(), "down")))
                         .then(Commands.m_82127_("up").executes(ctx -> setMode(ctx.getSource(), "up")))
@@ -58,7 +59,7 @@ public final class TunnelCommand {
     private static ServerPlayer requirePlayer(CommandSourceStack source) {
         ServerPlayer player = source.m_230896_();
         if (player == null) {
-            source.m_81352_(Component.m_237113_("控制台请提示玩家在游戏内使用 /tunnel（默认: 开启, Shift+镐, 3x3x3 直隧道）"));
+            source.m_81352_(Component.m_237113_("控制台请提示玩家在游戏内使用 /tunnel（默认: 开启, Shift+镐, 3x3x3 auto 视角自动）"));
             return null;
         }
         return player;
@@ -68,7 +69,7 @@ public final class TunnelCommand {
         ServerPlayer player = source.m_230896_();
         if (player == null) {
             source.m_288197_(
-                () -> Component.m_237113_("[隧道] 个人命令，玩家游戏内默认: 开启 | 按住Shift+镐触发 | 3x3x3 直隧道(straight)"),
+                () -> Component.m_237113_("[隧道] 个人命令，玩家游戏内默认: 开启 | 按住Shift+镐触发 | 3x3x3 视角自动(auto)"),
                 false
             );
             return 1;
@@ -86,7 +87,7 @@ public final class TunnelCommand {
         );
         source.m_288197_(
             () -> Component.m_237113_(
-                "用法: /tunnel <宽> <高> [深] | /tunnel mode <straight|down|up> | /tunnel trigger <shift|noshift|always> | /tunnel <on|off|reset>"
+                "用法: /tunnel <宽> <高> [深] | /tunnel mode <auto|straight|down|up> | /tunnel trigger <shift|noshift|always> | /tunnel <on|off|reset>"
             ).m_130940_(ChatFormatting.DARK_GRAY),
             false
         );
@@ -102,7 +103,7 @@ public final class TunnelCommand {
         source.m_288197_(
             () -> Component.m_237113_(
                 enabled
-                    ? "[隧道] 已开启持续隧道掘进（" + cfg.triggerLabel() + "，" + cfg.width + "x" + cfg.height + "x" + cfg.depth + "）"
+                    ? "[隧道] 已开启持续隧道掘进（" + cfg.triggerLabel() + "，" + cfg.width + "x" + cfg.height + "x" + cfg.depth + "，" + cfg.modeLabel() + "）"
                     : "[隧道] 已关闭隧道掘进（普通镐挖恢复单格）"
             ).m_130940_(enabled ? ChatFormatting.GREEN : ChatFormatting.YELLOW),
             false

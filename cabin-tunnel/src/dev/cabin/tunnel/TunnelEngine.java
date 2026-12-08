@@ -22,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.common.ToolActions;
 import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -34,8 +35,19 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class TunnelEngine {
     public static final int MAX_BLOCKS_PER_DIG = 100;
+    private static final long ACTION_MSG_COOLDOWN_MS = 2200L;
+
+    public enum ResolvedShape {
+        HORIZ,
+        VERT_DOWN,
+        VERT_UP,
+        STAIRS_DOWN,
+        STAIRS_UP
+    }
 
     private static final ConcurrentHashMap<UUID, Direction> LAST_FACE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<UUID, Long> LAST_ACTION_MSG_MS = new ConcurrentHashMap<>();
+    private static final Set<UUID> HUD_ACTIVE = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> ACTIVE_MINERS = ConcurrentHashMap.newKeySet();
     private static final ThreadLocal<ServerPlayer> TELEPORT_TARGET = new ThreadLocal<>();
     private static final Direction[] ALL_DIRECTIONS = Direction.values();
@@ -44,6 +56,7 @@ public final class TunnelEngine {
         ForgeRegistries.ITEMS.tags().createTagKey(new ResourceLocation("minecraft", "pickaxes"));
 
     private static final TagKey<Block> TAG_FORGE_ORES = blockTag("forge", "ores");
+    private static final TagKey<Block> TAG_MINEABLE_PICKAXE = blockTag("minecraft", "mineable/pickaxe");
     private static final TagKey<Block> TAG_BASE_STONE_OVERWORLD = blockTag("minecraft", "base_stone_overworld");
     private static final TagKey<Block> TAG_BASE_STONE_NETHER = blockTag("minecraft", "base_stone_nether");
     private static final TagKey<Block> TAG_TERRACOTTA = blockTag("minecraft", "terracotta");
@@ -74,11 +87,37 @@ public final class TunnelEngine {
         "minecraft:frosted_ice"
     );
 
+    private static final Set<String> DECORATIVE_NAMESPACES = Set.of(
+        "chipped",
+        "framedblocks",
+        "domum_ornamentum",
+        "mcwbridges",
+        "mcwdoors",
+        "mcwfences",
+        "mcwlights",
+        "mcwpaths",
+        "mcwroofs",
+        "mcwtrpdoors",
+        "mcwwindows"
+    );
+
     private static final List<String> BUILDING_PATH_KEYWORDS = List.of(
         "brick", "cobble", "polished", "pillar", "tile", "slab", "stair",
         "wall", "button", "pressure_plate", "fence", "door", "trapdoor",
         "glass", "plank", "log", "wood", "wool", "concrete", "casing",
-        "chiseled", "smooth_stone", "cut_", "carved", "mossy"
+        "chiseled", "cut_", "carved", "mossy", "mosaic", "paver",
+        "smooth_stone", "smooth_sandstone", "smooth_red_sandstone", "smooth_quartz",
+        "redstone", "lodestone", "grindstone", "stonecutter", "glowstone",
+        "waystone", "sharestone", "warpstone", "portstone", "tombstone",
+        "gravestone", "headstone", "hearthstone", "pedestal", "lantern", "anvil"
+    );
+
+    private static final List<String> NATURAL_ROCK_PATH_KEYWORDS = List.of(
+        "stone", "slate", "rock", "shale", "basalt", "tuff", "granite",
+        "diorite", "andesite", "limestone", "scoria", "calcite", "permafrost",
+        "jasper", "myalite", "brimstone", "marble", "gabbro", "rhyolite",
+        "dolomite", "chalk", "gneiss", "schist", "quartzite", "terracotta",
+        "netherrack", "dripstone"
     );
 
     private static final Set<String> NATURAL_ROCK_IDS = Set.of(
@@ -146,14 +185,102 @@ public final class TunnelEngine {
         return ForgeRegistries.BLOCKS.tags().createTagKey(new ResourceLocation(namespace, path));
     }
 
-    public static void recordFace(UUID uuid, Direction face) {
+    public static void onLeftClick(ServerPlayer player, Direction face) {
         if (face != null) {
-            LAST_FACE.put(uuid, face);
+            LAST_FACE.put(player.m_20148_(), face);
+        }
+        if (!(player instanceof FakePlayer) && !player.m_7500_()) {
+            updateHud(player, true);
         }
     }
 
     public static void clearTransient(UUID uuid) {
         LAST_FACE.remove(uuid);
+        LAST_ACTION_MSG_MS.remove(uuid);
+        HUD_ACTIVE.remove(uuid);
+    }
+
+    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        if (!(event.player instanceof ServerPlayer player) || player instanceof FakePlayer) {
+            return;
+        }
+        if (player.f_19797_ % 5 != 0) {
+            return;
+        }
+        if (player.m_7500_()) {
+            if (HUD_ACTIVE.remove(player.m_20148_())) {
+                player.m_5661_(Component.m_237113_(""), true);
+            }
+            return;
+        }
+        updateHud(player, true);
+    }
+
+    private static void updateHud(ServerPlayer player, boolean respectCooldown) {
+        UUID uuid = player.m_20148_();
+        if (respectCooldown) {
+            Long lastAction = LAST_ACTION_MSG_MS.get(uuid);
+            if (lastAction != null && (System.currentTimeMillis() - lastAction) < ACTION_MSG_COOLDOWN_MS) {
+                return;
+            }
+        }
+
+        TunnelConfigManager.PlayerConfig cfg = TunnelConfigManager.get(uuid);
+        ItemStack tool = player.m_21205_();
+        if (!cfg.enabled || !isPickaxe(tool)) {
+            if (HUD_ACTIVE.remove(uuid)) {
+                player.m_5661_(Component.m_237113_(""), true);
+            }
+            return;
+        }
+
+        Direction playerFacing = horizontalFacing(player);
+        ResolvedShape shape = resolveShape(cfg.mode, player.m_146909_(), LAST_FACE.get(uuid));
+        String dirText = formatShapeDirection(shape, playerFacing);
+        String sizeText = cfg.width + "x" + cfg.height + "x" + cfg.depth;
+
+        if ("noshift".equals(cfg.trigger)) {
+            if (player.m_6144_()) {
+                player.m_5661_(
+                    Component.m_237113_("[隧道·单格暂停] 松开Shift恢复直连 (" + dirText + " " + sizeText + ")")
+                        .m_130940_(ChatFormatting.GRAY),
+                    true
+                );
+            } else {
+                player.m_5661_(
+                    Component.m_237113_("[隧道·免Shift直连] " + dirText + " " + sizeText + "（按住Shift可单格）")
+                        .m_130940_(ChatFormatting.GOLD),
+                    true
+                );
+            }
+            HUD_ACTIVE.add(uuid);
+            return;
+        }
+
+        if ("always".equals(cfg.trigger)) {
+            player.m_5661_(
+                Component.m_237113_("[隧道·始终直连] " + dirText + " " + sizeText)
+                    .m_130940_(ChatFormatting.GOLD),
+                true
+            );
+            HUD_ACTIVE.add(uuid);
+            return;
+        }
+
+        // Default "shift" mode: show direction preview while holding Shift + Pickaxe
+        if (player.m_6144_()) {
+            player.m_5661_(
+                Component.m_237113_("[隧道] " + dirText + " " + sizeText)
+                    .m_130940_(ChatFormatting.AQUA),
+                true
+            );
+            HUD_ACTIVE.add(uuid);
+        } else if (HUD_ACTIVE.remove(uuid)) {
+            player.m_5661_(Component.m_237113_(""), true);
+        }
     }
 
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
@@ -191,10 +318,7 @@ public final class TunnelEngine {
         }
 
         TunnelConfigManager.PlayerConfig cfg = TunnelConfigManager.get(uuid);
-        if (!cfg.enabled) {
-            return;
-        }
-        if (!shouldTrigger(player, cfg.trigger)) {
+        if (!cfg.enabled || !shouldTrigger(player, cfg.trigger)) {
             return;
         }
 
@@ -213,11 +337,9 @@ public final class TunnelEngine {
         }
 
         Direction clickedFace = LAST_FACE.get(uuid);
-        Direction playerFacing = player.m_6350_();
-        if (playerFacing.m_122434_() == Direction.Axis.Y) {
-            playerFacing = Direction.NORTH;
-        }
-        List<List<BlockPos>> slices = buildSlices(origin, clickedFace, playerFacing, player.m_146904_(), cfg);
+        Direction playerFacing = horizontalFacing(player);
+        ResolvedShape shape = resolveShape(cfg.mode, player.m_146909_(), clickedFace);
+        List<List<BlockPos>> slices = buildSlices(origin, clickedFace, playerFacing, player.m_146904_(), shape, cfg);
         if (slices.isEmpty()) {
             return;
         }
@@ -251,11 +373,7 @@ public final class TunnelEngine {
 
                 for (BlockPos pos : candidates) {
                     if (hasAdjacentLava(level, pos)) {
-                        player.m_5661_(
-                            Component.m_237113_("[隧道] 前方检测到岩浆，已自动停步！")
-                                .m_130940_(ChatFormatting.RED),
-                            true
-                        );
+                        sendActionMsg(player, "[隧道] 前方检测到岩浆，已自动停步！", ChatFormatting.RED);
                         warned = true;
                         break outer;
                     }
@@ -267,11 +385,7 @@ public final class TunnelEngine {
                     }
                     ItemStack currentTool = player.m_21205_();
                     if (!isPickaxe(currentTool) || isToolAboutToBreak(currentTool)) {
-                        player.m_5661_(
-                            Component.m_237113_("[隧道] 镐子耐久不足（已保留耐久），自动停步！")
-                                .m_130940_(ChatFormatting.YELLOW),
-                            true
-                        );
+                        sendActionMsg(player, "[隧道] 镐子耐久不足（已保留耐久），自动停步！", ChatFormatting.YELLOW);
                         warned = true;
                         break outer;
                     }
@@ -286,18 +400,73 @@ public final class TunnelEngine {
         }
 
         if (!warned && broken > 0) {
-            String modeShort = switch (cfg.mode) {
-                case "down" -> "下梯";
-                case "up" -> "上梯";
-                default -> "直掘";
-            };
-            player.m_5661_(
-                Component.m_237113_(
-                    "[隧道] 已掘进 +" + broken + " 格（" + cfg.width + "x" + cfg.height + "x" + cfg.depth + " " + modeShort + "）"
-                ).m_130940_(ChatFormatting.AQUA),
-                true
+            String dirText = formatShapeDirection(shape, playerFacing);
+            sendActionMsg(
+                player,
+                "[隧道] " + dirText + " +" + broken + " 格 (" + cfg.width + "x" + cfg.height + "x" + cfg.depth + ")",
+                ChatFormatting.AQUA
             );
         }
+    }
+
+    private static void sendActionMsg(ServerPlayer player, String text, ChatFormatting color) {
+        UUID uuid = player.m_20148_();
+        LAST_ACTION_MSG_MS.put(uuid, System.currentTimeMillis());
+        HUD_ACTIVE.add(uuid);
+        player.m_5661_(Component.m_237113_(text).m_130940_(color), true);
+    }
+
+    private static Direction horizontalFacing(ServerPlayer player) {
+        Direction d = player.m_6350_();
+        return (d.m_122434_() == Direction.Axis.Y) ? Direction.NORTH : d;
+    }
+
+    public static ResolvedShape resolveShape(String mode, float pitch, Direction clickedFace) {
+        if ("down".equals(mode)) {
+            return ResolvedShape.STAIRS_DOWN;
+        }
+        if ("up".equals(mode)) {
+            return ResolvedShape.STAIRS_UP;
+        }
+        if ("straight".equals(mode)) {
+            if (clickedFace == Direction.UP || (clickedFace == null && pitch >= 68.0f)) {
+                return ResolvedShape.VERT_DOWN;
+            }
+            if (clickedFace == Direction.DOWN || (clickedFace == null && pitch <= -68.0f)) {
+                return ResolvedShape.VERT_UP;
+            }
+            return ResolvedShape.HORIZ;
+        }
+        // auto mode: pitch-driven vertical & diagonal stairs (no horizontal diagonals)
+        if (pitch >= 68.0f) {
+            return ResolvedShape.VERT_DOWN;
+        }
+        if (pitch <= -68.0f) {
+            return ResolvedShape.VERT_UP;
+        }
+        if (pitch >= 32.0f) {
+            return ResolvedShape.STAIRS_DOWN;
+        }
+        if (pitch <= -32.0f) {
+            return ResolvedShape.STAIRS_UP;
+        }
+        return ResolvedShape.HORIZ;
+    }
+
+    public static String formatShapeDirection(ResolvedShape shape, Direction facing) {
+        String compass = switch (facing) {
+            case SOUTH -> "南";
+            case EAST -> "东";
+            case WEST -> "西";
+            default -> "北";
+        };
+        return switch (shape) {
+            case VERT_DOWN -> "垂直向下竖井 ↓";
+            case VERT_UP -> "垂直向上竖井 ↑";
+            case STAIRS_DOWN -> "向下斜梯 ↘ (" + compass + ")";
+            case STAIRS_UP -> "向上斜梯 ↗ (" + compass + ")";
+            case HORIZ -> "水平直掘 → (" + compass + ")";
+        };
     }
 
     private static boolean shouldTrigger(ServerPlayer player, String trigger) {
@@ -349,8 +518,10 @@ public final class TunnelEngine {
         if (key == null) {
             return true;
         }
-        String id = key.toString();
-        if (HARD_EXCLUDED_IDS.contains(id)) {
+        if (DECORATIVE_NAMESPACES.contains(key.m_135827_())) {
+            return true;
+        }
+        if (HARD_EXCLUDED_IDS.contains(key.toString())) {
             return true;
         }
         String path = key.m_135815_();
@@ -378,7 +549,21 @@ public final class TunnelEngine {
             }
         }
         ResourceLocation key = ForgeRegistries.BLOCKS.getKey(state.m_60734_());
-        return key != null && NATURAL_ROCK_IDS.contains(key.toString());
+        if (key == null) {
+            return false;
+        }
+        if (NATURAL_ROCK_IDS.contains(key.toString())) {
+            return true;
+        }
+        if (state.m_204336_(TAG_MINEABLE_PICKAXE)) {
+            String path = key.m_135815_();
+            for (String kw : NATURAL_ROCK_PATH_KEYWORDS) {
+                if (path.contains(kw)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean isTunnelFiller(BlockState state) {
@@ -404,6 +589,7 @@ public final class TunnelEngine {
             Direction clickedFace,
             Direction playerFacing,
             int playerFeetY,
+            ResolvedShape shape,
             TunnelConfigManager.PlayerConfig cfg) {
         int w = cfg.width;
         int h = cfg.height;
@@ -412,7 +598,7 @@ public final class TunnelEngine {
         int uEnd = w - 1 + uStart;
 
         List<List<BlockPos>> slices = new ArrayList<>(d);
-        if ("down".equals(cfg.mode)) {
+        if (shape == ResolvedShape.STAIRS_DOWN) {
             Direction forward = playerFacing;
             Direction right = forward.m_122427_();
             int startFloorY = origin.m_123342_() < playerFeetY ? origin.m_123342_() : (playerFeetY - 1);
@@ -435,7 +621,7 @@ public final class TunnelEngine {
             return slices;
         }
 
-        if ("up".equals(cfg.mode)) {
+        if (shape == ResolvedShape.STAIRS_UP) {
             Direction forward = playerFacing;
             Direction right = forward.m_122427_();
             int startFloorY = playerFeetY + 1;
@@ -458,8 +644,8 @@ public final class TunnelEngine {
             return slices;
         }
 
-        Direction forward = (clickedFace != null) ? clickedFace.m_122424_() : playerFacing;
-        if (forward.m_122434_() == Direction.Axis.Y) {
+        if (shape == ResolvedShape.VERT_DOWN || shape == ResolvedShape.VERT_UP) {
+            Direction forward = (shape == ResolvedShape.VERT_DOWN) ? Direction.DOWN : Direction.UP;
             Direction right = playerFacing.m_122427_();
             Direction upVec = playerFacing;
             int vStart = -(h / 2);
@@ -483,6 +669,10 @@ public final class TunnelEngine {
             return slices;
         }
 
+        // HORIZ
+        Direction forward = (clickedFace != null && clickedFace.m_122434_() != Direction.Axis.Y)
+            ? clickedFace.m_122424_()
+            : playerFacing;
         Direction right = forward.m_122427_();
         int vStart;
         if (origin.m_123342_() == playerFeetY) {
