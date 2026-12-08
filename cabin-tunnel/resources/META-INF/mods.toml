@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="cabin_tunnel"
+version="1.0.0"
+displayName="CABIN Persistent Tunnel Miner"
+displayTest="IGNORE_SERVER_VERSION"
+authors="CABIN Server"
+description="Pure server-side persistent tunnel & staircase miner for vanilla and modded underground rocks with FTB Chunks, lava, and durability protection."
+
+[[dependencies.cabin_tunnel]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.cabin_tunnel]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="SERVER"
