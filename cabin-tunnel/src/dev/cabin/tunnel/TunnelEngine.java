@@ -245,13 +245,13 @@ public final class TunnelEngine {
         if ("noshift".equals(cfg.trigger)) {
             if (player.m_6144_()) {
                 player.m_5661_(
-                    Component.m_237113_("[隧道·单格暂停] 松开Shift恢复直连 (" + dirText + " " + sizeText + ")")
+                    Component.m_237113_("[隧道·单格暂停] 松开Shift恢复连锁 (" + dirText + " " + sizeText + ")")
                         .m_130940_(ChatFormatting.GRAY),
                     true
                 );
             } else {
                 player.m_5661_(
-                    Component.m_237113_("[隧道·免Shift直连] " + dirText + " " + sizeText + "（按住Shift可单格）")
+                    Component.m_237113_("[隧道·免Shift连锁] " + dirText + " " + sizeText + "（按住Shift可单格）")
                         .m_130940_(ChatFormatting.GOLD),
                     true
                 );
@@ -262,7 +262,7 @@ public final class TunnelEngine {
 
         if ("always".equals(cfg.trigger)) {
             player.m_5661_(
-                Component.m_237113_("[隧道·始终直连] " + dirText + " " + sizeText)
+                Component.m_237113_("[隧道·始终连锁] " + dirText + " " + sizeText)
                     .m_130940_(ChatFormatting.GOLD),
                 true
             );

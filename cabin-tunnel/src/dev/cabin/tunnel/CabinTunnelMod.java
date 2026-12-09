@@ -21,7 +21,7 @@ public class CabinTunnelMod {
 
     public CabinTunnelMod() {
         MinecraftForge.EVENT_BUS.register(this);
-        LOGGER.info("CABIN Persistent Tunnel Miner v1.1.0 loaded (default: Shift+Pickaxe auto pitch 3x3x3)");
+        LOGGER.info("CABIN Persistent Tunnel Miner v1.1.1 loaded (default: Shift+Pickaxe auto pitch 3x3x3)");
     }
 
     @SubscribeEvent
