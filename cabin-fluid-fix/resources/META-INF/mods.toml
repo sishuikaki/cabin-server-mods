@@ -1,0 +1,32 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="cabin_fluid_fix"
+version="1.0.0"
+displayName="CABIN Fluid Filling Fix"
+displayTest="IGNORE_SERVER_VERSION"
+authors="CABIN Server"
+description="Pure server-side Mixin fix ensuring Create GenericItemFilling.getRequiredAmountForItem evaluates a single-item copy so stackable fluid containers (such as Tinkers' Construct Copper Cans) do not drain fluid for the entire stack while only filling one item."
+
+[[dependencies.cabin_fluid_fix]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.cabin_fluid_fix]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.cabin_fluid_fix]]
+modId="create"
+mandatory=true
+versionRange="[0.5,)"
+ordering="AFTER"
+side="SERVER"
