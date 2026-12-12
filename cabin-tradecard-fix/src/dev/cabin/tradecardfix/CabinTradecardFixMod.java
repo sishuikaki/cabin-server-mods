@@ -20,17 +20,19 @@ public class CabinTradecardFixMod {
 
     public CabinTradecardFixMod() {
         MinecraftForge.EVENT_BUS.register(this);
-        LOGGER.info("CABIN Trade Card Name Fix v1.0.0 loaded (pure server-side translatable display.Name for CABIN trade/profession cards)");
+        LOGGER.info("CABIN Trade Card Name Fix v1.0.1 loaded (pure server-side translatable display.Name + Trading Machine recipe patching for CABIN trade/profession cards)");
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onServerStarted(ServerStartedEvent event) {
-        TradeCardNameFixer.rebuild(event.getServer());
+        if (!TradeCardNameFixer.isMapReady()) {
+            TradeCardNameFixer.rebuild(event.getServer());
+        }
     }
 
     @SubscribeEvent
     public void onDatapackSync(OnDatapackSyncEvent event) {
-        if (event.getPlayer() == null) {
+        if (event.getPlayer() == null && !TradeCardNameFixer.isMapReady()) {
             TradeCardNameFixer.rebuild(event.getPlayerList().m_7873_());
         }
     }

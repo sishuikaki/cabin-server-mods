@@ -14,11 +14,13 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -33,6 +35,10 @@ public final class TradeCardNameFixer {
     private static volatile Map<Item, String> cardDisplayNameJson = Collections.emptyMap();
 
     private TradeCardNameFixer() {
+    }
+
+    public static boolean isMapReady() {
+        return !cardDisplayNameJson.isEmpty();
     }
 
     private static String buildTranslatableJson(String key, String argKey, String fallback) {
@@ -53,7 +59,13 @@ public final class TradeCardNameFixer {
     }
 
     public static void rebuild(MinecraftServer server) {
-        if (server == null) {
+        if (server != null) {
+            rebuildAndPatchPressRecipes(server.m_129894_());
+        }
+    }
+
+    public static void rebuildAndPatchPressRecipes(RecipeManager recipeManager) {
+        if (recipeManager == null) {
             return;
         }
         IdentityHashMap<Item, String> map = new IdentityHashMap<>();
@@ -82,7 +94,7 @@ public final class TradeCardNameFixer {
         }
 
         // B. Import trade cards (derived from live thermal:press recipes)
-        for (Recipe<?> recipe : server.m_129894_().m_44051_()) {
+        for (Recipe<?> recipe : recipeManager.m_44051_()) {
             ResourceLocation typeKey = ForgeRegistries.RECIPE_TYPES.getKey(recipe.m_6671_());
             if (typeKey == null || !"thermal".equals(typeKey.m_135827_()) || !"press".equals(typeKey.m_135815_())) {
                 continue;
@@ -154,6 +166,101 @@ public final class TradeCardNameFixer {
             "Built CABIN trade card display-name map: {} total ({} import, {} profession, {} custom)",
             map.size(), importCount, profCount, customCount
         );
+
+        patchPressRecipes(recipeManager, map);
+    }
+
+    private static void patchPressRecipes(RecipeManager recipeManager, Map<Item, String> map) {
+        int patchedIngredients = 0;
+        int patchedRecipes = 0;
+
+        for (Recipe<?> recipe : recipeManager.m_44051_()) {
+            ResourceLocation typeKey = ForgeRegistries.RECIPE_TYPES.getKey(recipe.m_6671_());
+            if (typeKey == null || !"thermal".equals(typeKey.m_135827_()) || !"press".equals(typeKey.m_135815_())) {
+                continue;
+            }
+            List<?> inputItems;
+            try {
+                Method getInputItems = recipe.getClass().getMethod("getInputItems");
+                Object res = getInputItems.invoke(recipe);
+                if (!(res instanceof List<?> list)) {
+                    continue;
+                }
+                inputItems = list;
+            } catch (Throwable t) {
+                continue;
+            }
+
+            boolean recipePatched = false;
+            for (int idx = 0; idx < inputItems.size(); idx++) {
+                Object inObj = inputItems.get(idx);
+                if (!(inObj instanceof Ingredient ing) || ing.getClass() != Ingredient.class) {
+                    continue;
+                }
+                ItemStack[] items = ing.m_43908_();
+                boolean hasCard = false;
+                for (ItemStack cand : items) {
+                    if (!cand.m_41619_() && map.containsKey(cand.m_41720_())) {
+                        hasCard = true;
+                        break;
+                    }
+                }
+                if (!hasCard) {
+                    continue;
+                }
+
+                if (items.length == 2
+                        && !items[0].m_41619_()
+                        && !items[1].m_41619_()
+                        && items[0].m_41720_() == items[1].m_41720_()
+                        && map.containsKey(items[0].m_41720_())
+                        && !needsDisplayName(items[0])
+                        && items[1].m_41783_() == null) {
+                    continue;
+                }
+
+                List<ItemStack> expanded = new ArrayList<>();
+                IdentityHashMap<Item, Boolean> seenCards = new IdentityHashMap<>();
+                for (ItemStack cand : items) {
+                    if (cand.m_41619_()) {
+                        continue;
+                    }
+                    Item item = cand.m_41720_();
+                    if (map.containsKey(item)) {
+                        if (seenCards.put(item, Boolean.TRUE) == null) {
+                            int count = Math.max(1, cand.m_41613_());
+                            ItemStack named = new ItemStack(item, count);
+                            ensureDisplayName(named);
+                            ItemStack plain = new ItemStack(item, count);
+                            expanded.add(named);
+                            expanded.add(plain);
+                        }
+                    } else {
+                        expanded.add(cand.m_41777_());
+                    }
+                }
+
+                if (!expanded.isEmpty()) {
+                    Ingredient patched = Ingredient.m_43927_(expanded.toArray(new ItemStack[0]));
+                    @SuppressWarnings("unchecked")
+                    List<Object> mutableInputs = (List<Object>) inputItems;
+                    mutableInputs.set(idx, patched);
+                    patchedIngredients++;
+                    recipePatched = true;
+                }
+            }
+
+            if (recipePatched) {
+                patchedRecipes++;
+            }
+        }
+
+        if (patchedIngredients > 0) {
+            LOGGER.info(
+                "Patched {} thermal:press recipe ingredients across {} recipes to accept named + plain CABIN trade/profession cards",
+                patchedIngredients, patchedRecipes
+            );
+        }
     }
 
     public static boolean needsDisplayName(ItemStack stack) {

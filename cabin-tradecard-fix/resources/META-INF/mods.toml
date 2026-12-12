@@ -4,11 +4,11 @@ license="MIT"
 
 [[mods]]
 modId="cabin_tradecard_fix"
-version="1.0.0"
+version="1.0.1"
 displayName="CABIN Trade Card Name Fix"
 displayTest="IGNORE_SERVER_VERSION"
 authors="CABIN Server"
-description="Pure server-side Mixin fix automatically attaching non-italic translatable JSON display.Name NBT to CABIN kubejs:trade_card_* and kubejs:profession_card_* ItemStacks."
+description="Pure server-side Mixin fix automatically attaching non-italic translatable JSON display.Name NBT to CABIN kubejs:trade_card_* and kubejs:profession_card_* ItemStacks and patching Thermal PressRecipeManager so named cards work in Trading Machines."
 
 [[dependencies.cabin_tradecard_fix]]
 modId="forge"
@@ -35,5 +35,12 @@ side="SERVER"
 modId="kubejs"
 mandatory=true
 versionRange="[2001.6,)"
+ordering="AFTER"
+side="SERVER"
+
+[[dependencies.cabin_tradecard_fix]]
+modId="thermal"
+mandatory=true
+versionRange="[11.0,)"
 ordering="AFTER"
 side="SERVER"
