@@ -14,17 +14,6 @@ import java.util.concurrent.Future;
 
 /**
  * Tick-coalesced Netty outbound flush consolidation handler for server-side PLAY connections.
- *
- * <p>Inspired by Netty's FlushConsolidationHandler / Krypton pattern: instead of flushing every
- * small entity-update packet immediately to TCP (with TCP_NODELAY enabled), consecutive writes
- * during an active server tick or read burst are coalesced until:
- * <ul>
- *   <li>buffered payload reaches {@link #MAX_BUFFERED_BYTES} (~3 full 1420B MSS frames), or</li>
- *   <li>buffered write count reaches {@link #MAX_BUFFERED_WRITES}, or</li>
- *   <li>the server tick / Netty read burst completes ({@link #endTick()} / {@link #channelReadComplete}), or</li>
- *   <li>a scheduled event-loop flush fires immediately after a between-tick burst.</li>
- * </ul>
- * Non-PLAY protocols (HANDSHAKING / STATUS / LOGIN) always flush immediately with zero delay.
  */
 public class CabinFlushHandler extends ChannelDuplexHandler {
     public static final String HANDLER_NAME = "cabin_flush";
@@ -46,7 +35,7 @@ public class CabinFlushHandler extends ChannelDuplexHandler {
         this.nextScheduledFlush = null;
         ChannelHandlerContext c = this.ctx;
         if (c != null && this.flushPending) {
-            this.doFlush(c);
+            this.doFlush(c, isPlay(c.channel()) ? CabinNetFlushStats.REASON_SCHEDULED : -1);
         }
     };
 
@@ -58,9 +47,13 @@ public class CabinFlushHandler extends ChannelDuplexHandler {
         this.tickBatching = false;
         ChannelHandlerContext c = this.ctx;
         if (c != null && this.flushPending) {
-            this.doFlush(c);
+            this.doFlush(c, isPlay(c.channel()) ? CabinNetFlushStats.REASON_TICK_END : -1);
         }
     };
+
+    private static boolean isPlay(Channel channel) {
+        return channel != null && channel.attr(Connection.f_129461_).get() == ConnectionProtocol.PLAY;
+    }
 
     @Override
     public void handlerAdded(ChannelHandlerContext ctx) throws Exception {
@@ -74,7 +67,7 @@ public class CabinFlushHandler extends ChannelDuplexHandler {
         this.tickBatching = false;
         this.cancelScheduledFlush();
         if (this.flushPending && ctx.channel().isOpen()) {
-            this.doFlush(ctx);
+            this.doFlush(ctx, isPlay(ctx.channel()) ? CabinNetFlushStats.REASON_OTHER : -1);
         }
         this.ctx = null;
         super.handlerRemoved(ctx);
@@ -90,7 +83,7 @@ public class CabinFlushHandler extends ChannelDuplexHandler {
     public void channelReadComplete(ChannelHandlerContext ctx) throws Exception {
         this.readInProgress = false;
         if (!this.tickBatching && this.flushPending) {
-            this.doFlush(ctx);
+            this.doFlush(ctx, isPlay(ctx.channel()) ? CabinNetFlushStats.REASON_READ_COMPLETE : -1);
         }
         ctx.fireChannelReadComplete();
     }
@@ -103,25 +96,33 @@ public class CabinFlushHandler extends ChannelDuplexHandler {
         } else if (msg instanceof ByteBufHolder holder) {
             this.pendingBytes += holder.content().readableBytes();
         }
+        if (isPlay(ctx.channel())) {
+            CabinNetFlushStats.recordPlayWrite();
+        }
         ctx.write(msg, promise);
     }
 
     @Override
     public void flush(ChannelHandlerContext ctx) throws Exception {
         Channel channel = ctx.channel();
-        if (channel.attr(Connection.f_129461_).get() != ConnectionProtocol.PLAY) {
-            this.doFlush(ctx);
+        if (!isPlay(channel)) {
+            this.doFlush(ctx, -1);
             return;
         }
+        CabinNetFlushStats.recordFlushRequest();
         if (this.pendingWrites == 0) {
             ctx.flush();
             return;
         }
         if (this.pendingBytes >= MAX_BUFFERED_BYTES || this.pendingWrites >= MAX_BUFFERED_WRITES) {
-            this.doFlush(ctx);
+            this.doFlush(ctx, CabinNetFlushStats.REASON_LIMIT);
             return;
         }
+        boolean wasPending = this.flushPending;
         this.flushPending = true;
+        if (wasPending) {
+            CabinNetFlushStats.recordFlushCoalesced();
+        }
         if (this.tickBatching || this.readInProgress) {
             return;
         }
@@ -133,7 +134,7 @@ public class CabinFlushHandler extends ChannelDuplexHandler {
     @Override
     public void channelWritabilityChanged(ChannelHandlerContext ctx) throws Exception {
         if (!ctx.channel().isWritable() && this.flushPending) {
-            this.doFlush(ctx);
+            this.doFlush(ctx, isPlay(ctx.channel()) ? CabinNetFlushStats.REASON_OTHER : -1);
         }
         ctx.fireChannelWritabilityChanged();
     }
@@ -143,7 +144,7 @@ public class CabinFlushHandler extends ChannelDuplexHandler {
         this.batchingRequested = false;
         this.tickBatching = false;
         if (this.flushPending) {
-            this.doFlush(ctx);
+            this.doFlush(ctx, isPlay(ctx.channel()) ? CabinNetFlushStats.REASON_OTHER : -1);
         }
         ctx.disconnect(promise);
     }
@@ -153,7 +154,7 @@ public class CabinFlushHandler extends ChannelDuplexHandler {
         this.batchingRequested = false;
         this.tickBatching = false;
         if (this.flushPending) {
-            this.doFlush(ctx);
+            this.doFlush(ctx, isPlay(ctx.channel()) ? CabinNetFlushStats.REASON_OTHER : -1);
         }
         ctx.close(promise);
     }
@@ -170,11 +171,16 @@ public class CabinFlushHandler extends ChannelDuplexHandler {
         ctx.fireChannelInactive();
     }
 
-    private void doFlush(ChannelHandlerContext ctx) {
+    private void doFlush(ChannelHandlerContext ctx, int reason) {
         this.cancelScheduledFlush();
+        int writes = this.pendingWrites;
+        int bytes = this.pendingBytes;
         this.pendingWrites = 0;
         this.pendingBytes = 0;
         this.flushPending = false;
+        if (reason >= 0 && writes > 0) {
+            CabinNetFlushStats.recordActualFlush(writes, bytes, reason);
+        }
         ctx.flush();
     }
 

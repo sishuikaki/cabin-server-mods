@@ -1,6 +1,8 @@
 package dev.cabin.netflush.mixin;
 
 import dev.cabin.netflush.CabinNetFlush;
+import dev.cabin.netflush.CabinNetFlushStats;
+import dev.cabin.netflush.CabinWorldSnapshot;
 import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -26,6 +28,9 @@ public abstract class MinecraftServerMixin {
         remap = false
     )
     private void cabin$endNetworkTick(BooleanSupplier hasTimeLeft, CallbackInfo ci) {
-        CabinNetFlush.endTickAll((MinecraftServer) (Object) this);
+        MinecraftServer server = (MinecraftServer) (Object) this;
+        CabinNetFlush.endTickAll(server);
+        CabinNetFlushStats.onServerTick();
+        CabinWorldSnapshot.onServerTick(server);
     }
 }
