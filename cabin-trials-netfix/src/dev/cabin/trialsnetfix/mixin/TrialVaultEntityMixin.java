@@ -1,5 +1,6 @@
 package dev.cabin.trialsnetfix.mixin;
 
+import dev.cabin.trialsnetfix.TrialsNetfixStats;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -57,6 +58,7 @@ public abstract class TrialVaultEntityMixin {
         BlockState currentState = self.m_58900_();
         if (!this.cabin$initialized) {
             this.cabin$snapshot(currentState);
+            TrialsNetfixStats.recordVault(true);
             return;
         }
         boolean coreChanged = currentState != this.cabin$lastState
@@ -64,14 +66,17 @@ public abstract class TrialVaultEntityMixin {
             || this.isOminous != this.cabin$lastIsOminous;
         if (coreChanged) {
             this.cabin$snapshot(currentState);
+            TrialsNetfixStats.recordVault(true);
             return;
         }
         if (this.cd != this.cabin$lastCd) {
             if (this.cd == 0 || this.cabin$lastCd == 0 || ++this.cabin$cdSkipTicks >= 20) {
                 this.cabin$snapshot(currentState);
+                TrialsNetfixStats.recordVault(true);
                 return;
             }
         }
+        TrialsNetfixStats.recordVault(false);
         ci.cancel();
     }
 }
