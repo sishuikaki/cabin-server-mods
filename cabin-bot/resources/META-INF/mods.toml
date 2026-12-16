@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="cabin_bot"
+version="1.0.0"
+displayName="CABIN Server Bot"
+displayTest="IGNORE_SERVER_VERSION"
+authors="CABIN Server"
+description="Pure server-side invulnerable AFK bot (/bot) with minimal 3x3 chunk loading and spawner activation."
+
+[[dependencies.cabin_bot]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.cabin_bot]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="SERVER"
