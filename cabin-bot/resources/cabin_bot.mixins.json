@@ -5,7 +5,8 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "ChunkMapBotMixin",
-    "SleepStatusBotMixin"
+    "SleepStatusBotMixin",
+    "PlayerVisibilityPacketMixin"
   ],
   "injectors": {
     "defaultRequire": 1

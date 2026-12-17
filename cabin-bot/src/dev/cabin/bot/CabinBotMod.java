@@ -40,7 +40,7 @@ public class CabinBotMod {
 
     public CabinBotMod() {
         MinecraftForge.EVENT_BUS.register(this);
-        LOGGER.info("CABIN Server Bot v1.0.0 loaded (pure server-side invulnerable AFK bot via /bot)");
+        LOGGER.info("CABIN Server Bot v1.0.1 loaded (pure server-side invulnerable AFK bot via /bot)");
     }
 
     @SubscribeEvent

@@ -14,7 +14,7 @@ Pure server-side Forge 1.20.1 mods built for the CABIN v2.1.9 testbed (`mc-cabin
 | `cabin-trials-netfix/` | `cabin_trials_netfix` | `1.1.0` | Deduplicates & throttles idle Trials 2.3.4 `updateBlock()` sync packets + 5m suppression stats |
 | `cabin-tradecard-fix/` | `cabin_tradecard_fix` | `1.0.0` | Attaches live translatable `display.Name` NBT to CABIN trade & profession cards |
 | `cabin-net-flush/` | `cabin_net_flush` | `1.1.0` | Tick-coalesced Netty outbound flush consolidation (`maxBytes=4096`, `maxWrites=128`) + flush stats & hourly dimension/entity/chunk snapshots |
-| `cabin-bot/` | `cabin_bot` | `1.0.0` | Pure server-side invulnerable AFK bot (`/bot`, max 5) with 3x3 chunk loading & spawner activation |
+| `cabin-bot/` | `cabin_bot` | `1.0.1` | Pure server-side invulnerable AFK bot (`/bot`, max 5) with 3x3 chunk loading & spawner activation |
 
 ## Build & Deployment Notes
 
