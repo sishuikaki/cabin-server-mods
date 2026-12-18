@@ -2,6 +2,8 @@ package dev.cabin.bot;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
@@ -9,6 +11,7 @@ import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.Action;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.DistanceManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
@@ -26,8 +29,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -35,12 +40,14 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Manages persistent bot definitions, minimal 3x3 entity-ticking chunk tickets,
- * client Tab/entity visibility packets, and auto-pause when no real players are online.
+ * Manages persistent bot definitions, lightweight 5x5 entity-ticking chunk tickets,
+ * natural mob-spawning range registration, client Tab/entity visibility packets,
+ * and auto-pause when no real players are online.
  */
 public final class BotManager {
     public static final int MAX_BOTS = 5;
-    private static final int BOT_TICKET_LEVEL = 3;
+    public static final int NATURAL_SPAWN_CHUNK_RADIUS = 8;
+    private static final int BOT_TICKET_LEVEL = 4;
     private static final Pattern VALID_NAME = Pattern.compile("^[A-Za-z0-9_-]{1,16}$");
     private static final Logger LOGGER = LoggerFactory.getLogger("cabin_bot");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -49,6 +56,7 @@ public final class BotManager {
 
     private static final Map<String, BotEntry> ENTRIES = new LinkedHashMap<>();
     private static final Map<String, ActiveBot> ACTIVE = new LinkedHashMap<>();
+    private static volatile Map<DistanceManager, LongSet> botSpawnChunks = Collections.emptyMap();
     private static boolean keepOffline = false;
     private static Path storagePath;
 
@@ -111,6 +119,7 @@ public final class BotManager {
     public static synchronized void resetAndLoad(MinecraftServer server) {
         ENTRIES.clear();
         ACTIVE.clear();
+        rebuildBotSpawnChunks();
         keepOffline = false;
         storagePath = server.m_129843_(LevelResource.f_78182_).resolve("data").resolve("cabin_bots.json");
         if (!Files.exists(storagePath)) {
@@ -282,6 +291,47 @@ public final class BotManager {
         return name != null && ENTRIES.containsKey(keyOf(name));
     }
 
+    public static boolean isChunkNearAnyActiveBot(DistanceManager dm, long chunkPos) {
+        LongSet chunks = botSpawnChunks.get(dm);
+        return chunks != null && chunks.contains(chunkPos);
+    }
+
+    public static LongSet getActiveBotSpawnChunks(DistanceManager dm) {
+        return botSpawnChunks.get(dm);
+    }
+
+    public static LongSet buildSpawnChunkSet(Iterable<ChunkPos> botCenters) {
+        LongOpenHashSet chunks = new LongOpenHashSet(289);
+        for (ChunkPos center : botCenters) {
+            if (center == null) {
+                continue;
+            }
+            for (int dx = -NATURAL_SPAWN_CHUNK_RADIUS; dx <= NATURAL_SPAWN_CHUNK_RADIUS; dx++) {
+                for (int dz = -NATURAL_SPAWN_CHUNK_RADIUS; dz <= NATURAL_SPAWN_CHUNK_RADIUS; dz++) {
+                    chunks.add(ChunkPos.m_45589_(center.f_45578_ + dx, center.f_45579_ + dz));
+                }
+            }
+        }
+        return chunks;
+    }
+
+    private static void rebuildBotSpawnChunks() {
+        if (ACTIVE.isEmpty()) {
+            botSpawnChunks = Collections.emptyMap();
+            return;
+        }
+        Map<DistanceManager, List<ChunkPos>> byDm = new IdentityHashMap<>();
+        for (ActiveBot ab : ACTIVE.values()) {
+            DistanceManager dm = ab.level.m_7726_().f_8325_.m_143145_();
+            byDm.computeIfAbsent(dm, k -> new ArrayList<>()).add(ab.chunkPos);
+        }
+        Map<DistanceManager, LongSet> next = new IdentityHashMap<>(byDm.size());
+        for (Map.Entry<DistanceManager, List<ChunkPos>> entry : byDm.entrySet()) {
+            next.put(entry.getKey(), buildSpawnChunkSet(entry.getValue()));
+        }
+        botSpawnChunks = next;
+    }
+
     private static void activateAll(MinecraftServer server) {
         for (BotEntry entry : ENTRIES.values()) {
             if (!ACTIVE.containsKey(keyOf(entry.name))) {
@@ -320,6 +370,7 @@ public final class BotManager {
         broadcastToRealPlayers(server, buildAddInfoPacket(bot));
         level.m_8834_(bot);
         ACTIVE.put(key, new ActiveBot(bot, level, chunkPos));
+        rebuildBotSpawnChunks();
         LOGGER.info("Activated bot {} at {} ({}, {}, {}) chunk ({}, {})",
             entry.name, entry.dimension, entry.x, entry.y, entry.z, chunkPos.f_45578_, chunkPos.f_45579_);
     }
@@ -329,6 +380,7 @@ public final class BotManager {
         if (active == null) {
             return;
         }
+        rebuildBotSpawnChunks();
         try {
             active.level.m_143261_(active.player, Entity.RemovalReason.DISCARDED);
         } catch (Exception e) {

@@ -4,11 +4,11 @@ license="MIT"
 
 [[mods]]
 modId="cabin_bot"
-version="1.0.1"
+version="1.0.2"
 displayName="CABIN Server Bot"
 displayTest="IGNORE_SERVER_VERSION"
 authors="CABIN Server"
-description="Pure server-side invulnerable AFK bot (/bot) with minimal 3x3 chunk loading and spawner activation."
+description="Pure server-side invulnerable AFK bot (/bot) with 5x5 chunk loading, natural mob spawning, and spawner activation."
 
 [[dependencies.cabin_bot]]
 modId="forge"

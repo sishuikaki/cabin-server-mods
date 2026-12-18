@@ -40,7 +40,7 @@ public class CabinBotMod {
 
     public CabinBotMod() {
         MinecraftForge.EVENT_BUS.register(this);
-        LOGGER.info("CABIN Server Bot v1.0.1 loaded (pure server-side invulnerable AFK bot via /bot)");
+        LOGGER.info("CABIN Server Bot v1.0.2 loaded (pure server-side invulnerable AFK bot via /bot)");
     }
 
     @SubscribeEvent
@@ -234,7 +234,7 @@ public class CabinBotMod {
             case MOVED -> {
                 source.m_288197_(
                     () -> Component.m_237113_(
-                        "[Bot] 已将假人 " + name + " 移动到 " + dimId + " (" + coord + ")（无敌 + 不引怪 + 3x3 区块）"
+                        "[Bot] 已将假人 " + name + " 移动到 " + dimId + " (" + coord + ")（无敌 + 不引怪 + 5x5 区块/支持刷怪塔）"
                     ).m_130940_(ChatFormatting.GREEN),
                     false
                 );
@@ -243,7 +243,7 @@ public class CabinBotMod {
             case SPAWNED -> {
                 source.m_288197_(
                     () -> Component.m_237113_(
-                        "[Bot] 已召唤假人 " + name + " @ " + dimId + " (" + coord + ")（无敌 + 不引怪 + 3x3 区块）"
+                        "[Bot] 已召唤假人 " + name + " @ " + dimId + " (" + coord + ")（无敌 + 不引怪 + 5x5 区块/支持刷怪塔）"
                     ).m_130940_(ChatFormatting.GREEN),
                     false
                 );
@@ -349,7 +349,7 @@ public class CabinBotMod {
     private static int setOfflineMode(CommandSourceStack source, boolean enabled) {
         BotManager.setKeepOffline(source.m_81377_(), enabled);
         Component msg = enabled
-            ? Component.m_237113_("[Bot] 已开启离线挂机：全员离线后假人仍会保持激活并占用 3x3 区块")
+            ? Component.m_237113_("[Bot] 已开启离线挂机：全员离线后假人仍会保持激活并占用 5x5 区块")
                 .m_130940_(ChatFormatting.YELLOW)
             : Component.m_237113_("[Bot] 已关闭离线挂机：全员离线后假人自动休眠释放区块，任意玩家上线自动恢复")
                 .m_130940_(ChatFormatting.GREEN);
