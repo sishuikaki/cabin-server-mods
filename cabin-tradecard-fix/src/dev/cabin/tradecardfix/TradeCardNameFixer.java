@@ -214,8 +214,8 @@ public final class TradeCardNameFixer {
                         && !items[1].m_41619_()
                         && items[0].m_41720_() == items[1].m_41720_()
                         && map.containsKey(items[0].m_41720_())
-                        && !needsDisplayName(items[0])
-                        && items[1].m_41783_() == null) {
+                        && items[0].m_41783_() == null
+                        && !needsDisplayName(items[1])) {
                     continue;
                 }
 
@@ -229,11 +229,15 @@ public final class TradeCardNameFixer {
                     if (map.containsKey(item)) {
                         if (seenCards.put(item, Boolean.TRUE) == null) {
                             int count = Math.max(1, cand.m_41613_());
+                            ItemStack plain = new ItemStack(item, count);
                             ItemStack named = new ItemStack(item, count);
                             ensureDisplayName(named);
-                            ItemStack plain = new ItemStack(item, count);
-                            expanded.add(named);
+                            // Put plain first and named last: Thermal PressRecipeManager indexes both
+                            // (ComparableItemStackNBT), while EMI's EmiTags.getIngredient deduplicates
+                            // same-Item stacks under DEFAULT_COMPARISON (last-element-wins), so EMI
+                            // displays the named card carrying live translatable display.Name NBT.
                             expanded.add(plain);
+                            expanded.add(named);
                         }
                     } else {
                         expanded.add(cand.m_41777_());

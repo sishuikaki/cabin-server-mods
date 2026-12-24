@@ -20,7 +20,7 @@ public class CabinTradecardFixMod {
 
     public CabinTradecardFixMod() {
         MinecraftForge.EVENT_BUS.register(this);
-        LOGGER.info("CABIN Trade Card Name Fix v1.0.1 loaded (pure server-side translatable display.Name + Trading Machine recipe patching for CABIN trade/profession cards)");
+        LOGGER.info("CABIN Trade Card Name Fix v1.0.2 loaded (pure server-side translatable display.Name + Trading Machine & EMI recipe patching for CABIN trade/profession cards)");
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
